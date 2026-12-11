@@ -573,12 +573,48 @@ public class SiteToSiteRestApiClient implements Closeable {
         return url;
     }
 
+    private void validateBaseUri(final URI uri) {
+        final String scheme = uri.getScheme();
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+            throw new IllegalArgumentException("Only http and https schemes are allowed");
+        }
+
+        final String host = uri.getHost();
+        if (StringUtils.isBlank(host)) {
+            throw new IllegalArgumentException("Host is required");
+        }
+
+        final int port = uri.getPort();
+        if (port != -1 && (port < 1 || port > 65535)) {
+            throw new IllegalArgumentException("Invalid port: " + port);
+        }
+
+        validateHost(host);
+    }
+
+    private void validateHost(final String host) {
+        try {
+            final InetAddress address = InetAddress.getByName(host);
+            if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isMulticastAddress()) {
+                throw new IllegalArgumentException("Host is not allowed: " + host);
+            }
+        } catch (final IOException e) {
+            throw new IllegalArgumentException("Unable to resolve host: " + host, e);
+        }
+    }
+
     public String getBaseUrl() {
         return baseUrl;
     }
 
     public void setBaseUrl(final String baseUrl) {
-        this.baseUrl = baseUrl;
+        try {
+            final URI uri = new URI(baseUrl);
+            validateBaseUri(uri);
+            this.baseUrl = uri.toString();
+        } catch (final URISyntaxException e) {
+            throw new IllegalArgumentException(e);
+        }
     }
 
     public void setConnectTimeoutMillis(final int connectTimeoutMillis) {
@@ -596,14 +632,13 @@ public class SiteToSiteRestApiClient implements Closeable {
     }
 
     public void setBaseUrl(final String scheme, final String host, final int port) {
-        final String baseUri;
         try {
             final URI uri = new URI(scheme, null, host, port, "/nifi-api", null, null);
-            baseUri = uri.toString();
+            validateBaseUri(uri);
+            this.setBaseUrl(uri.toString());
         } catch (final URISyntaxException e) {
             throw new IllegalArgumentException(e);
         }
-        this.setBaseUrl(baseUri);
     }
 
     public void setCompress(final boolean compress) {
