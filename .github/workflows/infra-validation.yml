@@ -44,6 +44,16 @@ jobs:
             .github/workflows/*.yml \
             deploy/k3s/nifi.yaml
 
+      - name: Validate Kubernetes manifests and required configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'key: username' deploy/k3s/nifi.yaml
+          grep -q 'key: password' deploy/k3s/nifi.yaml
+          grep -q 'name: ghcr-pull' deploy/k3s/nifi.yaml
+          grep -q 'IMAGE_PLACEHOLDER' deploy/k3s/nifi.yaml
+          test "$(grep -c 'IMAGE_PLACEHOLDER' deploy/k3s/nifi.yaml)" -eq 2
+
       - name: Verify Apache license headers
         shell: bash
         run: |
