@@ -49,19 +49,74 @@ spec:
     spec:
       terminationGracePeriodSeconds: 120
       initContainers:
-        - name: initialise-persistent-directories
+        - name: initialise-persistent-directories-and-tls
           image: IMAGE_PLACEHOLDER
           imagePullPolicy: IfNotPresent
           command:
             - /bin/bash
             - -c
             - |
-              set -e
+              set -euo pipefail
+
               mkdir -p /data/conf /data/database_repository /data/flowfile_repository
               mkdir -p /data/content_repository /data/provenance_repository /data/state
               if [ ! -f /data/conf/nifi.properties ]; then
                 cp -a /opt/nifi/nifi-current/conf/. /data/conf/
               fi
+
+              # Generate a pod-independent certificate whose SAN matches the public
+              # DNS name. The password is supplied by a Kubernetes Secret.
+              test -n "${TLS_KEYSTORE_PASSWORD}"
+              keytool -genkeypair -noprompt \
+                -alias nifi \
+                -keyalg RSA \
+                -keysize 3072 \
+                -validity 825 \
+                -storetype PKCS12 \
+                -keystore /tls/keystore.p12 \
+                -storepass "${TLS_KEYSTORE_PASSWORD}" \
+                -keypass "${TLS_KEYSTORE_PASSWORD}" \
+                -dname "CN=nifi.mountaogoat.in" \
+                -ext "SAN=dns:nifi.mountaogoat.in"
+
+              set_nifi_property() {
+                property="$1"
+                value="$2"
+                if grep -q "^\${property}=" /data/conf/nifi.properties; then
+                  sed -i "s|^\${property}=.*|\${property}=\${value}|" /data/conf/nifi.properties
+                else
+                  printf '%s=%s\\n' "$property" "$value" >> /data/conf/nifi.properties
+                fi
+              }
+
+              set_nifi_property nifi.security.keystore "./conf/keystore.p12"
+              set_nifi_property nifi.security.keystoreType "PKCS12"
+              set_nifi_property nifi.security.keystorePasswd "${TLS_KEYSTORE_PASSWORD}"
+
+              chmod 0640 /tls/keystore.p12
+              chown 1000:1000 /tls/keystore.p12
+              chown -R 1000:1000 /data
+          env:
+            - name: TLS_KEYSTORE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nifi-tls
+                  key: keystore-password
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: nifi-data
+              mountPath: /data
+            - name: nifi-tls-keystore
+              mountPath: /tls
+        - name: initialise-nifi-config-permissions
+          image: IMAGE_PLACEHOLDER
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
               chown -R 1000:1000 /data
           securityContext:
             runAsUser: 0
@@ -87,9 +142,7 @@ spec:
                 secretKeyRef:
                   name: nifi-credentials
                   key: password
-            # Bind the HTTPS connector to every pod interface. The NiFi Docker
-            # start script otherwise defaults this value to the pod hostname,
-            # which prevents kubectl port-forward from reaching localhost:8443.
+            # Bind the HTTPS connector to every pod interface.
             - name: NIFI_WEB_HTTPS_HOST
               value: "0.0.0.0"
             - name: NIFI_JVM_HEAP_INIT
@@ -107,6 +160,10 @@ spec:
             - name: nifi-data
               mountPath: /opt/nifi/nifi-current/conf
               subPath: conf
+            - name: nifi-tls-keystore
+              mountPath: /opt/nifi/nifi-current/conf/keystore.p12
+              subPath: keystore.p12
+              readOnly: true
             - name: nifi-data
               mountPath: /opt/nifi/nifi-current/database_repository
               subPath: database_repository
@@ -126,6 +183,9 @@ spec:
         - name: nifi-data
           persistentVolumeClaim:
             claimName: nifi-data
+        - name: nifi-tls-keystore
+          emptyDir:
+            medium: Memory
 ---
 apiVersion: v1
 kind: Service
@@ -133,11 +193,12 @@ metadata:
   name: nifi
   namespace: nifi
 spec:
-  type: ClusterIP
+  type: NodePort
   selector:
     app.kubernetes.io/name: nifi
   ports:
     - name: https
       port: 8443
       targetPort: https
+      nodePort: 30443
       protocol: TCP
