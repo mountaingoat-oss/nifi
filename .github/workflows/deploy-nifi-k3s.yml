@@ -26,7 +26,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: nifi-k3s-deployment
@@ -90,11 +89,9 @@ jobs:
           EC2_USER: ${{ secrets.EC2_USER }}
           NIFI_USERNAME: ${{ secrets.NIFI_USERNAME }}
           NIFI_PASSWORD: ${{ secrets.NIFI_PASSWORD }}
-          GHCR_USERNAME: ${{ secrets.GHCR_READ_USERNAME }}
-          GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
         run: |
           set -euo pipefail
-          for name in EC2_HOST EC2_USER NIFI_USERNAME NIFI_PASSWORD GHCR_USERNAME GHCR_READ_TOKEN; do
+          for name in EC2_HOST EC2_USER NIFI_USERNAME NIFI_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::$name secret is missing or empty"
               exit 1
@@ -103,10 +100,6 @@ jobs:
 
           USER_B64="$(printf '%s' "$NIFI_USERNAME" | base64 -w0)"
           PASS_B64="$(printf '%s' "$NIFI_PASSWORD" | base64 -w0)"
-          AUTH_B64="$(printf '%s:%s' "$GHCR_USERNAME" "$GHCR_READ_TOKEN" | base64 -w0)"
-          export GHCR_USERNAME GHCR_READ_TOKEN AUTH_B64
-          DOCKER_CONFIG_B64="$(python -c 'import base64,json,os; d={"auths":{"ghcr.io":{"username":os.environ["GHCR_USERNAME"],"password":os.environ["GHCR_READ_TOKEN"],"auth":os.environ["AUTH_B64"]}}}; print(base64.b64encode(json.dumps(d,separators=(",",":")).encode()).decode())')"
-
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl create namespace nifi --dry-run=client -o yaml | sudo kubectl apply -f -'
 
           # printf produces a whitespace-free manifest so YAML indentation cannot
@@ -122,21 +115,13 @@ jobs:
               'data:' \
               "  username: $USER_B64" \
               "  password: $PASS_B64" \
-              '---' \
-              'apiVersion: v1' \
-              'kind: Secret' \
-              'metadata:' \
-              '  name: ghcr-pull' \
-              '  namespace: nifi' \
-              'type: kubernetes.io/dockerconfigjson' \
-              'data:' \
-              "  .dockerconfigjson: $DOCKER_CONFIG_B64"
+
+
           } | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
 
           # Verify only key names and non-zero decoded lengths; never print values.
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get secret nifi-credentials -n nifi -o json' |
             python -c 'import json,sys; d=json.load(sys.stdin).get("data",{}); required=("username","password"); missing=[k for k in required if not d.get(k)]; sys.exit("NiFi Secret missing required keys: "+", ".join(missing) if missing else 0)'
-          ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get secret ghcr-pull -n nifi -o json' |
             python -c 'import json,sys; d=json.load(sys.stdin).get("data",{}); sys.exit("GHCR pull Secret missing .dockerconfigjson" if not d.get(".dockerconfigjson") else 0)'
 
       - name: Apply persistent storage and NiFi deployment
