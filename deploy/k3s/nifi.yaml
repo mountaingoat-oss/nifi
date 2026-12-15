@@ -109,20 +109,6 @@ spec:
               mountPath: /data
             - name: nifi-tls-keystore
               mountPath: /tls
-        - name: initialise-nifi-config-permissions
-          image: IMAGE_PLACEHOLDER
-          imagePullPolicy: IfNotPresent
-          command:
-            - /bin/bash
-            - -c
-            - |
-              set -euo pipefail
-              chown -R 1000:1000 /data
-          securityContext:
-            runAsUser: 0
-          volumeMounts:
-            - name: nifi-data
-              mountPath: /data
       containers:
         - name: nifi
           image: IMAGE_PLACEHOLDER
