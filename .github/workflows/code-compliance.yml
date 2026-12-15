@@ -20,9 +20,15 @@ on:
   schedule:
     - cron: "0 0 * * *"
   pull_request:
+    paths-ignore:
+      - '.github/workflows/**'
+      - 'deploy/k3s/**'
   push:
-    branches-ignore:
-      - dependabot/*
+    branches:
+      - main
+    paths-ignore:
+      - '.github/workflows/**'
+      - 'deploy/k3s/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
