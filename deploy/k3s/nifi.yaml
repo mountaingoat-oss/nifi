@@ -87,6 +87,11 @@ spec:
                 secretKeyRef:
                   name: nifi-credentials
                   key: password
+            # Bind the HTTPS connector to every pod interface. The NiFi Docker
+            # start script otherwise defaults this value to the pod hostname,
+            # which prevents kubectl port-forward from reaching localhost:8443.
+            - name: NIFI_WEB_HTTPS_HOST
+              value: "0.0.0.0"
             - name: NIFI_JVM_HEAP_INIT
               value: 512m
             - name: NIFI_JVM_HEAP_MAX
