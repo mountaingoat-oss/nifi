@@ -103,15 +103,15 @@ jobs:
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl create namespace nifi --dry-run=client -o yaml | sudo kubectl apply -f -'
 
           {
-            printf '%s\\n' \\
-              'apiVersion: v1' \\
-              'kind: Secret' \\
-              'metadata:' \\
-              '  name: nifi-credentials' \\
-              '  namespace: nifi' \\
-              'type: Opaque' \\
-              'data:' \\
-              "  username: $USER_B64" \\
+            printf '%s\n' \
+              'apiVersion: v1' \
+              'kind: Secret' \
+              'metadata:' \
+              '  name: nifi-credentials' \
+              '  namespace: nifi' \
+              'type: Opaque' \
+              'data:' \
+              "  username: $USER_B64" \
               "  password: $PASS_B64"
           } | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
 
