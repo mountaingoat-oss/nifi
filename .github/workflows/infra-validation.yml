@@ -53,7 +53,7 @@ jobs:
           grep -q 'name: nifi-tls' deploy/k3s/nifi.yaml
           grep -q 'key: keystore-password' deploy/k3s/nifi.yaml
           grep -q 'nifi.security.keystorePasswd' deploy/k3s/nifi.yaml
-          grep -q 'SAN=dns:nifi.mountaogoat.in' deploy/k3s/nifi.yaml
+          grep -q 'SAN=dns:nifi.mountaingoat.in' deploy/k3s/nifi.yaml
           grep -q 'nodePort: 30443' deploy/k3s/nifi.yaml
           grep -q 'IMAGE_PLACEHOLDER' deploy/k3s/nifi.yaml
           test "$(grep -c 'IMAGE_PLACEHOLDER' deploy/k3s/nifi.yaml)" -eq 2
