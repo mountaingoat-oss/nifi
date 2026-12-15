@@ -18,6 +18,11 @@ name: Test EC2 SSH Connection
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - eosa/ci-k3s-deployment
+    paths:
+      - .github/workflows/test-ec2-ssh.yml
 
 permissions:
   contents: read
