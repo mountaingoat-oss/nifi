@@ -119,6 +119,9 @@ jobs:
               "  username: $USER_B64" \
               "  password: $PASS_B64"
           } | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
+          # Secret changes do not automatically restart pods. Restart so the init
+          # container regenerates the keystore with the current Secret password.
+          ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl rollout restart deployment/nifi -n nifi'
 
           # Random per-deployment keystore password; never committed to Git.
           {
