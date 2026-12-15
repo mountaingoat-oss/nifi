@@ -22,7 +22,7 @@ on:
       source_ref:
         description: "Branch, tag, or commit to build"
         required: true
-        default: "828033ca94c732f65aed84cd20359e972e6fa644"
+        default: "eosa/ci-k3s-deployment"
         type: string
 
 permissions:
