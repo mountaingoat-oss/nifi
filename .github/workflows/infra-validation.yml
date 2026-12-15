@@ -56,7 +56,7 @@ jobs:
           grep -q 'SAN=dns:nifi.mountaogoat.in' deploy/k3s/nifi.yaml
           grep -q 'nodePort: 30443' deploy/k3s/nifi.yaml
           grep -q 'IMAGE_PLACEHOLDER' deploy/k3s/nifi.yaml
-          test "$(grep -c 'IMAGE_PLACEHOLDER' deploy/k3s/nifi.yaml)" -eq 3
+          test "$(grep -c 'IMAGE_PLACEHOLDER' deploy/k3s/nifi.yaml)" -eq 2
 
       - name: Verify Apache license headers
         shell: bash
