@@ -76,8 +76,8 @@ spec:
                 -keystore /tls/keystore.p12 \
                 -storepass "${TLS_KEYSTORE_PASSWORD}" \
                 -keypass "${TLS_KEYSTORE_PASSWORD}" \
-                -dname "CN=nifi.mountaogoat.in" \
-                -ext "SAN=dns:nifi.mountaogoat.in"
+                -dname "CN=nifi.mountaingoat.in" \
+                -ext "SAN=dns:nifi.mountaingoat.in"
 
               set_nifi_property() {
                 property="$1"
