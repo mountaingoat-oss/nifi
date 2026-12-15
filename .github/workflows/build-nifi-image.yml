@@ -58,7 +58,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./mvnw -B -ntp -pl nifi-assembly,nifi-toolkit/nifi-toolkit-assembly,nifi-docker/dockermaven -am -Pdocker -DskipTests package
+          # Build the ZIPs first. dockermaven copies these during process-sources,
+          # but they are not declared Maven dependencies, so reactor ordering alone
+          # does not guarantee that their target directories exist yet.
+          ./mvnw -B -ntp -pl nifi-assembly,nifi-toolkit/nifi-toolkit-assembly -am -DskipTests package
+
+          test -n "$(find nifi-assembly/target -maxdepth 1 -name '*.zip' -print -quit)"
+          test -n "$(find nifi-toolkit/nifi-toolkit-assembly/target -maxdepth 1 -name '*.zip' -print -quit)"
+
+          # Build the Docker image only after both assembly ZIPs are available.
+          ./mvnw -B -ntp -pl nifi-docker/dockermaven -am -Pdocker -DskipTests package
           docker image inspect apache/nifi:2.14.0-SNAPSHOT-maven >/dev/null
 
       - name: Resolve source identity and image tags
