@@ -76,9 +76,9 @@ jobs:
             exit 1
           fi
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\\n' "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "$EC2_USER@$EC2_HOST" true
 
@@ -100,12 +100,15 @@ jobs:
 
           USER_B64="$(printf '%s' "$NIFI_USERNAME" | base64 -w0)"
           PASS_B64="$(printf '%s' "$NIFI_PASSWORD" | base64 -w0)"
+          TLS_PASS="$(openssl rand -hex 32)"
+          TLS_PASS_B64="$(printf '%s' "$TLS_PASS" | base64 -w0)"
+          unset TLS_PASS
+
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl create namespace nifi --dry-run=client -o yaml | sudo kubectl apply -f -'
 
-          # printf produces a whitespace-free manifest so YAML indentation cannot
-          # accidentally move Secret keys outside data: in a heredoc/SSH pipeline.
+          # Credentials used by NiFi single-user authentication.
           {
-            printf '%s\n' \
+            printf '%s\\n' \
               'apiVersion: v1' \
               'kind: Secret' \
               'metadata:' \
@@ -117,9 +120,24 @@ jobs:
               "  password: $PASS_B64"
           } | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
 
-          # Verify only key names and non-zero decoded lengths; never print values.
+          # Random per-deployment keystore password; never committed to Git.
+          {
+            printf '%s\\n' \
+              'apiVersion: v1' \
+              'kind: Secret' \
+              'metadata:' \
+              '  name: nifi-tls' \
+              '  namespace: nifi' \
+              'type: Opaque' \
+              'data:' \
+              "  keystore-password: $TLS_PASS_B64"
+          } | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
+
+          # Verify only key names; never print secret values.
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get secret nifi-credentials -n nifi -o json' |
             python -c 'import json,sys; d=json.load(sys.stdin).get("data",{}); required=("username","password"); missing=[k for k in required if not d.get(k)]; sys.exit("NiFi Secret missing required keys: "+", ".join(missing) if missing else 0)'
+          ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get secret nifi-tls -n nifi -o json' |
+            python -c 'import json,sys; d=json.load(sys.stdin).get("data",{}); sys.exit("NiFi TLS Secret missing keystore-password" if not d.get("keystore-password") else 0)'
 
       - name: Apply persistent storage and NiFi deployment
         shell: bash
