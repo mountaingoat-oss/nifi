@@ -114,7 +114,7 @@ jobs:
               'type: Opaque' \
               'data:' \
               "  username: $USER_B64" \
-              "  password: $PASS_B64" \
+              "  password: $PASS_B64"
           } | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
 
           # Verify only key names and non-zero decoded lengths; never print values.
