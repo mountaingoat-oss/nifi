@@ -102,27 +102,22 @@ jobs:
           PASS_B64="$(printf '%s' "$NIFI_PASSWORD" | base64 -w0)"
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl create namespace nifi --dry-run=client -o yaml | sudo kubectl apply -f -'
 
-          # printf produces a whitespace-free manifest so YAML indentation cannot
-          # accidentally move Secret keys outside data: in a heredoc/SSH pipeline.
           {
-            printf '%s\n' \
-              'apiVersion: v1' \
-              'kind: Secret' \
-              'metadata:' \
-              '  name: nifi-credentials' \
-              '  namespace: nifi' \
-              'type: Opaque' \
-              'data:' \
-              "  username: $USER_B64" \
-              "  password: $PASS_B64" \
-
-
+            printf '%s\\n' \\
+              'apiVersion: v1' \\
+              'kind: Secret' \\
+              'metadata:' \\
+              '  name: nifi-credentials' \\
+              '  namespace: nifi' \\
+              'type: Opaque' \\
+              'data:' \\
+              "  username: $USER_B64" \\
+              "  password: $PASS_B64"
           } | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
 
-          # Verify only key names and non-zero decoded lengths; never print values.
+          # Verify required keys without printing credential values.
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get secret nifi-credentials -n nifi -o json' |
             python -c 'import json,sys; d=json.load(sys.stdin).get("data",{}); required=("username","password"); missing=[k for k in required if not d.get(k)]; sys.exit("NiFi Secret missing required keys: "+", ".join(missing) if missing else 0)'
-            python -c 'import json,sys; d=json.load(sys.stdin).get("data",{}); sys.exit("GHCR pull Secret missing .dockerconfigjson" if not d.get(".dockerconfigjson") else 0)'
 
       - name: Apply persistent storage and NiFi deployment
         shell: bash
