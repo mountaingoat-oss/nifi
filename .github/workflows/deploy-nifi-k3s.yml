@@ -76,9 +76,9 @@ jobs:
             exit 1
           fi
           install -m 700 -d ~/.ssh
-          printf '%s\\n' "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          printf '%s\\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "$EC2_USER@$EC2_HOST" true
 
@@ -108,7 +108,7 @@ jobs:
 
           # Credentials used by NiFi single-user authentication.
           {
-            printf '%s\\n' \
+            printf '%s\n' \
               'apiVersion: v1' \
               'kind: Secret' \
               'metadata:' \
@@ -125,7 +125,7 @@ jobs:
 
           # Random per-deployment keystore password; never committed to Git.
           {
-            printf '%s\\n' \
+            printf '%s\n' \
               'apiVersion: v1' \
               'kind: Secret' \
               'metadata:' \
