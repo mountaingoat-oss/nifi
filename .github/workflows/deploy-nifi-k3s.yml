@@ -35,7 +35,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: nifi-k3s
     steps:
       - name: Checkout deployment manifests
@@ -61,11 +61,18 @@ jobs:
           EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
+          test -n "$EC2_SSH_PRIVATE_KEY" || { echo "::error::EC2_SSH_PRIVATE_KEY is missing"; exit 1; }
+          test -n "$EC2_KNOWN_HOSTS" || { echo "::error::EC2_KNOWN_HOSTS is missing"; exit 1; }
           install -m 700 -d ~/.ssh
           printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+            "$EC2_USER@$EC2_HOST" true
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
 
       - name: Create namespace and Kubernetes secrets
         shell: bash
@@ -78,35 +85,50 @@ jobs:
           GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$EC2_HOST" && test -n "$EC2_USER"
-          test -n "$NIFI_USERNAME" && test -n "$NIFI_PASSWORD"
-          test -n "$GHCR_USERNAME" && test -n "$GHCR_READ_TOKEN"
+          for name in EC2_HOST EC2_USER NIFI_USERNAME NIFI_PASSWORD GHCR_USERNAME GHCR_READ_TOKEN; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::$name secret is missing or empty"
+              exit 1
+            fi
+          done
+
           USER_B64="$(printf '%s' "$NIFI_USERNAME" | base64 -w0)"
           PASS_B64="$(printf '%s' "$NIFI_PASSWORD" | base64 -w0)"
           AUTH_B64="$(printf '%s:%s' "$GHCR_USERNAME" "$GHCR_READ_TOKEN" | base64 -w0)"
           export GHCR_USERNAME GHCR_READ_TOKEN AUTH_B64
           DOCKER_CONFIG_B64="$(python -c 'import base64,json,os; d={"auths":{"ghcr.io":{"username":os.environ["GHCR_USERNAME"],"password":os.environ["GHCR_READ_TOKEN"],"auth":os.environ["AUTH_B64"]}}}; print(base64.b64encode(json.dumps(d,separators=(",",":")).encode()).decode())')"
+
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl create namespace nifi --dry-run=client -o yaml | sudo kubectl apply -f -'
-          cat <<EOF | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
-          apiVersion: v1
-          kind: Secret
-          metadata:
-            name: nifi-credentials
-            namespace: nifi
-          type: Opaque
-          data:
-            username: $USER_B64
-            password: $PASS_B64
-          ---
-          apiVersion: v1
-          kind: Secret
-          metadata:
-            name: ghcr-pull
-            namespace: nifi
-          type: kubernetes.io/dockerconfigjson
-          data:
-            .dockerconfigjson: $DOCKER_CONFIG_B64
-          EOF
+
+          # printf produces a whitespace-free manifest so YAML indentation cannot
+          # accidentally move Secret keys outside data: in a heredoc/SSH pipeline.
+          {
+            printf '%s\n' \
+              'apiVersion: v1' \
+              'kind: Secret' \
+              'metadata:' \
+              '  name: nifi-credentials' \
+              '  namespace: nifi' \
+              'type: Opaque' \
+              'data:' \
+              "  username: $USER_B64" \
+              "  password: $PASS_B64" \
+              '---' \
+              'apiVersion: v1' \
+              'kind: Secret' \
+              'metadata:' \
+              '  name: ghcr-pull' \
+              '  namespace: nifi' \
+              'type: kubernetes.io/dockerconfigjson' \
+              'data:' \
+              "  .dockerconfigjson: $DOCKER_CONFIG_B64"
+          } | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
+
+          # Verify only key names and non-zero decoded lengths; never print values.
+          ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get secret nifi-credentials -n nifi -o json' |
+            python -c 'import json,sys; d=json.load(sys.stdin).get("data",{}); required=("username","password"); missing=[k for k in required if not d.get(k)]; sys.exit("NiFi Secret missing required keys: "+", ".join(missing) if missing else 0)'
+          ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get secret ghcr-pull -n nifi -o json' |
+            python -c 'import json,sys; d=json.load(sys.stdin).get("data",{}); sys.exit("GHCR pull Secret missing .dockerconfigjson" if not d.get(".dockerconfigjson") else 0)'
 
       - name: Apply persistent storage and NiFi deployment
         shell: bash
@@ -117,8 +139,8 @@ jobs:
           IMAGE: ghcr.io/${{ github.repository_owner }}/nifi
         run: |
           set -euo pipefail
-          sed "s|IMAGE_PLACEHOLDER|$IMAGE:$IMAGE_TAG|g" deploy/k3s/nifi.yaml \
-            | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
+          sed "s|IMAGE_PLACEHOLDER|$IMAGE:$IMAGE_TAG|g" deploy/k3s/nifi.yaml |
+            ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
 
       - name: Wait for rollout and report deployment
         shell: bash
@@ -128,6 +150,10 @@ jobs:
           IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
           set -euo pipefail
-          ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl rollout status deployment/nifi -n nifi --timeout=600s'
+          if ! ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl rollout status deployment/nifi -n nifi --timeout=600s'; then
+            echo "::error::NiFi rollout failed. Collecting pod and event diagnostics."
+            ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get pods -n nifi -o wide; sudo kubectl get events -n nifi --sort-by=.lastTimestamp | tail -40; sudo kubectl describe deployment/nifi -n nifi' || true
+            exit 1
+          fi
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get pods,svc,pvc -n nifi -o wide'
           echo "Deployed image tag: $IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"
