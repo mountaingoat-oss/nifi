@@ -100,10 +100,13 @@ jobs:
 
           USER_B64="$(printf '%s' "$NIFI_USERNAME" | base64 -w0)"
           PASS_B64="$(printf '%s' "$NIFI_PASSWORD" | base64 -w0)"
+          TLS_PASS="$(openssl rand -hex 32)"
+          TLS_PASS_B64="$(printf '%s' "$TLS_PASS" | base64 -w0)"
+          unset TLS_PASS
+
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl create namespace nifi --dry-run=client -o yaml | sudo kubectl apply -f -'
 
-          # printf produces a whitespace-free manifest so YAML indentation cannot
-          # accidentally move Secret keys outside data: in a heredoc/SSH pipeline.
+          # Credentials used by NiFi single-user authentication.
           {
             printf '%s\n' \
               'apiVersion: v1' \
@@ -117,9 +120,24 @@ jobs:
               "  password: $PASS_B64"
           } | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
 
-          # Verify only key names and non-zero decoded lengths; never print values.
+          # Random per-deployment keystore password; never committed to Git.
+          {
+            printf '%s\n' \
+              'apiVersion: v1' \
+              'kind: Secret' \
+              'metadata:' \
+              '  name: nifi-tls' \
+              '  namespace: nifi' \
+              'type: Opaque' \
+              'data:' \
+              "  keystore-password: $TLS_PASS_B64"
+          } | ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
+
+          # Verify only key names; never print secret values.
           ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get secret nifi-credentials -n nifi -o json' |
             python -c 'import json,sys; d=json.load(sys.stdin).get("data",{}); required=("username","password"); missing=[k for k in required if not d.get(k)]; sys.exit("NiFi Secret missing required keys: "+", ".join(missing) if missing else 0)'
+          ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl get secret nifi-tls -n nifi -o json' |
+            python -c 'import json,sys; d=json.load(sys.stdin).get("data",{}); sys.exit("NiFi TLS Secret missing keystore-password" if not d.get("keystore-password") else 0)'
 
       - name: Apply persistent storage and NiFi deployment
         shell: bash
@@ -132,6 +150,9 @@ jobs:
           set -euo pipefail
           sed "s|IMAGE_PLACEHOLDER|$IMAGE:$IMAGE_TAG|g" deploy/k3s/nifi.yaml |
             ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl apply -f -'
+          # Secret changes do not automatically restart pods. Restart so the init
+          # container regenerates the keystore with the current Secret password.
+          ssh "$EC2_USER@$EC2_HOST" 'sudo kubectl rollout restart deployment/nifi -n nifi'
 
       - name: Wait for rollout and report deployment
         shell: bash
