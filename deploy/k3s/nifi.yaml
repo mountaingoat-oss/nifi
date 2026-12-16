@@ -61,8 +61,14 @@ spec:
               mkdir -p /data/conf /data/database_repository /data/flowfile_repository
               mkdir -p /data/content_repository /data/provenance_repository /data/state
               mkdir -p /data/logs
-              if [ ! -f /data/conf/nifi.properties ]; then
+              # Seed the persistent configuration from this image exactly once.
+              # The existing first-run configuration is intentionally replaced; later
+              # pod restarts preserve configuration changes made after initialization.
+              CONFIG_MARKER=/data/.eosa-default-config-initialized
+              if [ ! -f "$CONFIG_MARKER" ]; then
+                find /data/conf -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
                 cp -a /opt/nifi/nifi-current/conf/. /data/conf/
+                touch "$CONFIG_MARKER"
               fi
 
               # Generate a pod-independent certificate whose SAN matches the public
