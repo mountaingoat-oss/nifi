@@ -60,6 +60,7 @@ spec:
 
               mkdir -p /data/conf /data/database_repository /data/flowfile_repository
               mkdir -p /data/content_repository /data/provenance_repository /data/state
+              mkdir -p /data/logs
               if [ ! -f /data/conf/nifi.properties ]; then
                 cp -a /opt/nifi/nifi-current/conf/. /data/conf/
               fi
@@ -82,8 +83,8 @@ spec:
               set_nifi_property() {
                 property="$1"
                 value="$2"
-                if grep -q "^${property}=" /data/conf/nifi.properties; then
-                  sed -i "s|^${property}=.*|${property}=${value}|" /data/conf/nifi.properties
+                if grep -q "^\${property}=" /data/conf/nifi.properties; then
+                  sed -i "s|^\${property}=.*|\${property}=\${value}|" /data/conf/nifi.properties
                 else
                   printf '%s=%s\n' "$property" "$value" >> /data/conf/nifi.properties
                 fi
@@ -150,6 +151,9 @@ spec:
               mountPath: /opt/nifi/nifi-current/conf/keystore.p12
               subPath: keystore.p12
               readOnly: true
+            - name: nifi-data
+              mountPath: /opt/nifi/nifi-current/logs
+              subPath: logs
             - name: nifi-data
               mountPath: /opt/nifi/nifi-current/database_repository
               subPath: database_repository
