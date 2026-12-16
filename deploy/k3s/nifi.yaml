@@ -133,7 +133,6 @@ spec:
               set_nifi_property nifi.security.truststore "./conf/truststore.p12"
               set_nifi_property nifi.security.truststoreType "PKCS12"
               set_nifi_property nifi.security.truststorePasswd "${TLS_KEYSTORE_PASSWORD}"
-              set_nifi_property nifi.web.proxy.host "nifi.mountaingoat.in:30443"
 
               chmod 0640 /tls/keystore.p12 /tls/truststore.p12
               chown 1000:1000 /tls/keystore.p12 /tls/truststore.p12
@@ -173,6 +172,9 @@ spec:
             # Bind the HTTPS connector to every pod interface.
             - name: NIFI_WEB_HTTPS_HOST
               value: "0.0.0.0"
+            # Allow the external NodePort host and port in NiFi Host-header validation.
+            - name: NIFI_WEB_PROXY_HOST
+              value: "nifi.mountaingoat.in:30443"
             - name: NIFI_JVM_HEAP_INIT
               value: 512m
             - name: NIFI_JVM_HEAP_MAX
