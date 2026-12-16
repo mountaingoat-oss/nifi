@@ -86,7 +86,7 @@ spec:
                 if grep -q "^\${property}=" /data/conf/nifi.properties; then
                   sed -i "s|^\${property}=.*|\${property}=\${value}|" /data/conf/nifi.properties
                 else
-                  printf '%s=%s\\n' "$property" "$value" >> /data/conf/nifi.properties
+                  printf '%s=%s\n' "$property" "$value" >> /data/conf/nifi.properties
                 fi
               }
 
