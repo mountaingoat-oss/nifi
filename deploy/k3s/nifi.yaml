@@ -133,6 +133,7 @@ spec:
               set_nifi_property nifi.security.truststore "./conf/truststore.p12"
               set_nifi_property nifi.security.truststoreType "PKCS12"
               set_nifi_property nifi.security.truststorePasswd "${TLS_KEYSTORE_PASSWORD}"
+              set_nifi_property nifi.web.proxy.host "nifi.mountaingoat.in:30443"
 
               chmod 0640 /tls/keystore.p12 /tls/truststore.p12
               chown 1000:1000 /tls/keystore.p12 /tls/truststore.p12
