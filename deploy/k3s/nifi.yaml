@@ -172,9 +172,9 @@ spec:
             # Bind the HTTPS connector to every pod interface.
             - name: NIFI_WEB_HTTPS_HOST
               value: "0.0.0.0"
-            # Allow the external NodePort host and port in NiFi Host-header validation.
+            # Allow the public HTTPS hostname; Nginx terminates browser TLS on port 443.
             - name: NIFI_WEB_PROXY_HOST
-              value: "nifi.mountaingoat.in:30443"
+              value: "nifi.mountaingoat.in"
             - name: NIFI_JVM_HEAP_INIT
               value: 512m
             - name: NIFI_JVM_HEAP_MAX
