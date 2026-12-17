@@ -1,0 +1,48 @@
+name: Notify EOSA of NiFi dependency changes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pom.xml"
+      - "**/pom.xml"
+      - ".mvn/**"
+
+permissions:
+  contents: read
+
+jobs:
+  notify-eosa:
+    name: Dispatch exact NiFi commit to EOSA
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send repository dispatch
+        uses: actions/github-script@v7
+        env:
+          EOSA_DISPATCH_TOKEN: ${{ secrets.EOSA_DISPATCH_TOKEN }}
+        with:
+          github-token: ${{ secrets.EOSA_DISPATCH_TOKEN }}
+          script: |
+            const token = process.env.EOSA_DISPATCH_TOKEN;
+            if (!token) {
+              core.setFailed("Missing required repository secret EOSA_DISPATCH_TOKEN. Configure a narrowly scoped token with Contents: read/write access to mountaingoat-oss/enterprise-open-source-assurance.");
+              return;
+            }
+
+            await github.request(
+              "POST /repos/{owner}/{repo}/dispatches",
+              {
+                owner: "mountaingoat-oss",
+                repo: "enterprise-open-source-assurance",
+                event_type: "nifi-source-updated",
+                client_payload: {
+                  source_repository: context.repo.owner + "/" + context.repo.repo,
+                  source_ref: context.ref,
+                  source_sha: context.sha,
+                  source_run_id: String(context.runId),
+                  source_run_attempt: context.runAttempt
+                }
+              }
+            );
+
+            core.info(`Dispatched NiFi commit ${context.sha} to EOSA.`);
