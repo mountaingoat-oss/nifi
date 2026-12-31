@@ -97,4 +97,4 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
-</project>
+<dependencyManagement><dependencies><dependency><groupId>io.opentelemetry</groupId><artifactId>opentelemetry-api</artifactId><version>1.67.0</version></dependency></dependencies></dependencyManagement></project>
