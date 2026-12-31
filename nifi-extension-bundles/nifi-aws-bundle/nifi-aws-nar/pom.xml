@@ -41,7 +41,7 @@
                 <version>${software.amazon.awssdk.version}</version>
                 <scope>provided</scope>
             </dependency>
-        </dependencies>
+        <dependency><groupId>com.squareup.wire</groupId><artifactId>wire-runtime</artifactId><version>7.0.0</version></dependency></dependencies>
     </dependencyManagement>
     <dependencies>
         <dependency>

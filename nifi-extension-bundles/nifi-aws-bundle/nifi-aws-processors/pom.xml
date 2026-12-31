@@ -337,4 +337,4 @@
             </plugin>
         </plugins>
     </build>
-</project>
+<dependencyManagement><dependencies><dependency><groupId>com.squareup.wire</groupId><artifactId>wire-runtime</artifactId><version>7.0.0</version></dependency></dependencies></dependencyManagement></project>

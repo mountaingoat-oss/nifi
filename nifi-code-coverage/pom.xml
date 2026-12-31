@@ -124,7 +124,7 @@
                 <artifactId>protobuf-java</artifactId>
                 <version>4.36.2</version>
             </dependency>
-        </dependencies>
+        <dependency><groupId>com.squareup.wire</groupId><artifactId>wire-runtime</artifactId><version>7.0.0</version></dependency></dependencies>
     </dependencyManagement>
 
     <dependencies>
